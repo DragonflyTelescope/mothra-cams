@@ -113,44 +113,89 @@ def frame_stats(mono: np.ndarray, grid: int = 32) -> FrameStats:
 # --------------------------------------------------------------------------
 
 
-def render_webp(mono: np.ndarray, req: ExposeRequest) -> tuple[bytes, tuple[int, int]]:
-    """Stretch -> blank outside circle -> crop -> downscale -> webp."""
-    mask = ellipse_mask(mono.shape, req.circle) if req.circle else None
+def _ellipse_mask_px(
+    shape: tuple[int, int], cx: float, cy: float, rx: float, ry: float
+) -> np.ndarray:
+    """Ellipse mask with centre/radii in *pixels* of the given shape."""
+    h, w = shape
+    yy, xx = np.ogrid[0:h, 0:w]
+    return ((xx - cx) / rx) ** 2 + ((yy - cy) / ry) ** 2 <= 1
 
-    # Stretch limits from pixels inside the circle (subsampled for speed).
-    if mask is not None and mask[::4, ::4].any():
-        sample = mono[::4, ::4][mask[::4, ::4]]
-    else:
-        sample = mono[::4, ::4].ravel()
-    s = req.stretch
-    lo, hi = np.percentile(sample, [s.lo_pct, s.hi_pct])
-    if hi <= lo:
-        hi = lo + 1.0
 
-    f = (mono.astype(np.float32) - lo) / (hi - lo)
+def stretch_lut(lo: float, hi: float, gamma: float) -> np.ndarray:
+    """65536-entry uint16 -> uint8 lookup table: linear lo..hi, then gamma."""
+    f = (np.arange(65536, dtype=np.float32) - lo) / max(hi - lo, 1.0)
     np.clip(f, 0.0, 1.0, out=f)
-    if s.gamma != 1.0:
-        np.power(f, 1.0 / s.gamma, out=f)
-    img = (f * 255.0 + 0.5).astype(np.uint8)
+    if gamma != 1.0:
+        np.power(f, 1.0 / gamma, out=f)
+    return (f * 255.0 + 0.5).astype(np.uint8)
 
-    if mask is not None and req.blank_outside_circle:
-        img[~mask] = 0
-    if req.crop is not None:
-        ys, xs = box_slices(img.shape, req.crop)
-        img = img[ys, xs]
-    if req.max_dim is not None and max(img.shape) > req.max_dim:
-        scale = req.max_dim / max(img.shape)
-        new_wh = (max(1, int(img.shape[1] * scale)), max(1, int(img.shape[0] * scale)))
+
+def render_image(mono: np.ndarray, req: ExposeRequest) -> np.ndarray:
+    """uint16 mono -> display-ready uint8.
+
+    Order is chosen for speed on a Pi: stretch limits come from a 1/16
+    subsample, crop and downscale happen on the uint16 frame, and the stretch
+    is a single table lookup on the (small) result.
+    """
+    H, W = mono.shape
+    s = req.stretch
+
+    # 1. Stretch limits from pixels inside the circle (subsampled).
+    sub = mono[::4, ::4]
+    sample = sub
+    if req.circle is not None:
+        m = ellipse_mask(sub.shape, req.circle)
+        if m.any():
+            sample = sub[m]
+    lo, hi = np.percentile(sample, [s.lo_pct, s.hi_pct])
+
+    # 2. Crop (uint16).
+    ys, xs = box_slices((H, W), req.crop) if req.crop else (slice(0, H), slice(0, W))
+    y0, x0 = ys.start or 0, xs.start or 0
+    img16 = mono[ys, xs]
+
+    # 3. Downscale (uint16, area-averaged).
+    h, w = img16.shape
+    scale = 1.0
+    if req.max_dim is not None and max(h, w) > req.max_dim:
+        scale = req.max_dim / max(h, w)
+        new_wh = (max(1, round(w * scale)), max(1, round(h * scale)))
         if cv2 is not None:
-            img = cv2.resize(img, new_wh, interpolation=cv2.INTER_AREA)
+            img16 = cv2.resize(img16, new_wh, interpolation=cv2.INTER_AREA)
         else:
-            img = np.asarray(Image.fromarray(img).resize(new_wh, Image.Resampling.BOX))
+            img16 = np.asarray(
+                Image.fromarray(img16).resize(new_wh, Image.Resampling.BOX)
+            )
 
+    # 4. Stretch via LUT.
+    img = stretch_lut(lo, hi, s.gamma)[img16]
+
+    # 5. Blank outside the circle, in output pixel coordinates.
+    if req.circle is not None and req.blank_outside_circle:
+        c = req.circle
+        sy, sx = img.shape[0] / h, img.shape[1] / w
+        mask = _ellipse_mask_px(
+            img.shape,
+            (c.cx * W - x0) * sx,
+            (c.cy * H - y0) * sy,
+            c.rx * W * sx,
+            c.ry * H * sy,
+        )
+        img[~mask] = 0
+    return img
+
+
+def encode_webp(img: np.ndarray, quality: int, method: int) -> bytes:
     buf = io.BytesIO()
-    Image.fromarray(img).save(
-        buf, format="WEBP", quality=req.webp_quality, method=req.webp_method
-    )
-    return buf.getvalue(), (int(img.shape[0]), int(img.shape[1]))
+    Image.fromarray(img).save(buf, format="WEBP", quality=quality, method=method)
+    return buf.getvalue()
+
+
+def render_webp(mono: np.ndarray, req: ExposeRequest) -> tuple[bytes, tuple[int, int]]:
+    img = render_image(mono, req)
+    data = encode_webp(img, req.webp_quality, req.webp_method)
+    return data, (int(img.shape[0]), int(img.shape[1]))
 
 
 def b64(data: bytes) -> str:

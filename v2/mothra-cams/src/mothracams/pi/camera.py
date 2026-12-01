@@ -55,6 +55,7 @@ class RawFrame:
     model: str
     exposure_s: float
     gain: int
+    bins: int
     t_start: float
     t_end: float
     sensor_temp_c: float | None
@@ -72,6 +73,7 @@ class Camera:
         self._state = "absent"
         self._error: str | None = None
         self._busy = False
+        self._bins = 1
         self.frames_captured = 0
         self.consecutive_failures = 0
         self.last_frame_t: float | None = None
@@ -134,6 +136,7 @@ class Camera:
 
         # Full frame, bin 1, RAW16.
         cam.set_roi(bins=1, image_type=asi.ASI_IMG_RAW16)
+        self._bins = 1
         # Pi USB is happiest with modest bandwidth.
         if "BandWidth" in controls:
             bw = controls["BandWidth"]
@@ -181,17 +184,21 @@ class Camera:
     # Capture
     # ------------------------------------------------------------------
 
-    def expose(self, exposure_s: float, gain: int, wait_s: float = 30.0) -> RawFrame:
+    def expose(
+        self, exposure_s: float, gain: int, bins: int = 1, wait_s: float = 30.0
+    ) -> RawFrame:
         if not self._lock.acquire(timeout=wait_s):
             raise CameraBusy("Camera busy with another exposure")
         try:
             self._busy = True
             if self.simulate:
-                return self._expose_simulated(exposure_s, gain)
+                return self._expose_simulated(exposure_s, gain, bins)
             try:
                 if self._cam is None or self._state != "ok":
                     self.open()
-                frame = self._expose_hw(exposure_s, gain)
+                frame = self._expose_hw(exposure_s, gain, bins)
+            except ValueError:
+                raise  # bad request (e.g. unsupported bin), camera is fine
             except Exception as e:
                 self._mark_error(e)
                 self.close()
@@ -204,8 +211,19 @@ class Camera:
             self._busy = False
             self._lock.release()
 
-    def _expose_hw(self, exposure_s: float, gain: int) -> RawFrame:
+    def _set_bins(self, bins: int) -> None:
+        if bins == self._bins:
+            return
+        supported = self._props.get("SupportedBins") or [1]
+        if bins not in supported:
+            raise ValueError(f"bin {bins} not supported (camera supports {supported})")
+        # Full sensor at the new binning.
+        self._cam.set_roi(bins=bins, image_type=self._asi.ASI_IMG_RAW16)
+        self._bins = bins
+
+    def _expose_hw(self, exposure_s: float, gain: int, bins: int) -> RawFrame:
         asi, cam = self._asi, self._cam
+        self._set_bins(bins)
         gain = int(np.clip(gain, *self._gain_limits()))
         exposure_us = int(round(exposure_s * 1e6))
         cam.set_control_value(asi.ASI_GAIN, gain)
@@ -251,16 +269,17 @@ class Camera:
             model=self._props.get("Name", "?"),
             exposure_s=exposure_us / 1e6,
             gain=gain,
+            bins=self._bins,
             t_start=t_start,
             t_end=t_end,
             sensor_temp_c=self._read_temp(),
         )
 
-    def _expose_simulated(self, exposure_s: float, gain: int) -> RawFrame:
+    def _expose_simulated(self, exposure_s: float, gain: int, bins: int) -> RawFrame:
         """Synthetic fisheye: bright sky band on top, dark array blob, black vignette."""
         t_start = time.time()
         time.sleep(min(exposure_s, 2.0))
-        h, w = self._props["MaxHeight"], self._props["MaxWidth"]
+        h, w = self._props["MaxHeight"] // bins, self._props["MaxWidth"] // bins
         yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
         r = np.hypot((xx - w / 2) / (0.55 * w), (yy - h / 2) / (0.55 * h))
         scene = np.where(yy < 0.45 * h, 1.0, 0.25)  # sky vs interior
@@ -280,6 +299,7 @@ class Camera:
             model=self._props["Name"],
             exposure_s=exposure_s,
             gain=gain,
+            bins=bins,
             t_start=t_start,
             t_end=self.last_frame_t,
             sensor_temp_c=25.0,

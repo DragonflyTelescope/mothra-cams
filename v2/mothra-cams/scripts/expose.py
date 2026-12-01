@@ -46,6 +46,7 @@ def main() -> int:
     ap.add_argument("--reopen", action="store_true", help="POST /camera/reopen")
     ap.add_argument("-e", "--exposure", type=float, default=0.01, help="seconds")
     ap.add_argument("-g", "--gain", type=int, default=200)
+    ap.add_argument("-b", "--bin", type=int, default=1, choices=[1, 2])
     ap.add_argument("--circle", help="cx,cy,rx,ry normalized image circle")
     ap.add_argument("--crop", help="x0,y0,x1,y1 normalized crop")
     ap.add_argument("--lo", type=float, default=0.5, help="stretch low percentile")
@@ -74,6 +75,7 @@ def main() -> int:
     body: dict = {
         "exposure_s": args.exposure,
         "gain": args.gain,
+        "bin": args.bin,
         "stretch": {"lo_pct": args.lo, "hi_pct": args.hi, "gamma": args.gamma},
         "webp_quality": args.quality,
     }
@@ -101,7 +103,7 @@ def main() -> int:
             if not args.stats:
                 st.pop("grid")
             print(
-                f"{d['camera_model']} exp={d['exposure_s']}s gain={d['gain']} "
+                f"{d['camera_model']} exp={d['exposure_s']}s gain={d['gain']} bin={d.get('bin', 1)} "
                 f"raw={d['raw_shape']} out={d['out_shape']} {len(data) / 1024:.0f} KB "
                 f"p50={st['p50']:.0f} p99={st['p99']:.0f} sat={st['saturated_frac']:.4f} "
                 f"T={d['sensor_temp_c']} timings={d['timings_ms']} "

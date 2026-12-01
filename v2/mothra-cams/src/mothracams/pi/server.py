@@ -99,9 +99,11 @@ def expose(req: ExposeRequest) -> ExposeResponse:
     # Sync endpoint: FastAPI runs it in a worker thread, so a 10 s exposure
     # doesn't block /health.
     try:
-        frame = camera.expose(req.exposure_s, req.gain, wait_s=req.wait_s)
+        frame = camera.expose(req.exposure_s, req.gain, bins=req.bin, wait_s=req.wait_s)
     except CameraBusy as e:
         raise HTTPException(status_code=409, detail=str(e)) from e
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e)) from e
     except CameraUnavailable as e:
         raise HTTPException(status_code=503, detail=str(e)) from e
     except Exception as e:  # noqa: BLE001
@@ -118,14 +120,20 @@ def expose(req: ExposeRequest) -> ExposeResponse:
     timings["stats"] = (time.perf_counter() - t) * 1000
 
     t = time.perf_counter()
-    webp, out_shape = imaging.render_webp(mono, req)
+    img = imaging.render_image(mono, req)
     timings["render"] = (time.perf_counter() - t) * 1000
+
+    t = time.perf_counter()
+    webp = imaging.encode_webp(img, req.webp_quality, req.webp_method)
+    timings["encode"] = (time.perf_counter() - t) * 1000
+    out_shape = (int(img.shape[0]), int(img.shape[1]))
 
     return ExposeResponse(
         camera_model=frame.model,
         is_color=frame.is_color,
         exposure_s=frame.exposure_s,
         gain=frame.gain,
+        bin=frame.bins,
         t_start=frame.t_start,
         t_end=frame.t_end,
         sensor_temp_c=frame.sensor_temp_c,

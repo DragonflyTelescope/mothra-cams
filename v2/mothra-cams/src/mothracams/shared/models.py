@@ -54,6 +54,9 @@ class StretchParams(BaseModel):
 class ExposeRequest(BaseModel):
     exposure_s: float = Field(..., gt=0, le=600, description="Exposure time, seconds")
     gain: int = Field(..., ge=0, le=1000)
+    bin: Literal[1, 2] = Field(
+        1, description="On-camera binning. 2 = 4x less data, faster readout (live mode)"
+    )
 
     # Optional geometry (normalized). The Pi is told these by central; it never
     # stores them.
@@ -101,6 +104,7 @@ class ExposeResponse(BaseModel):
     is_color: bool
     exposure_s: float
     gain: int
+    bin: int = 1
     # Pi wall clock (UTC, epoch seconds). Central also records receive time.
     t_start: float
     t_end: float
