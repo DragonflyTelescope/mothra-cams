@@ -1,0 +1,25 @@
+# Central server on elytron. From the repo root:
+#   docker compose -f deploy/central/docker-compose.yml up -d --build
+services:
+  mothracams-central:
+    build:
+      context: ../..
+      dockerfile: docker/central.Dockerfile
+    image: mothracams-central:latest
+    container_name: mothracams-central
+    network_mode: host              # UI/API on :8087
+    restart: unless-stopped
+    user: "1000:1000"               # files in the data dir owned by mothra
+    env_file:
+      - .env                        # MOTHRACAMS_UI_PASSWORD / MOTHRACAMS_UI_SECRET
+    environment:
+      - MOTHRACAMS_DATA_DIR=/data
+      - TZ=UTC
+      # - MOTHRACAMS_ONLY=b14m11    # run a subset while testing
+    volumes:
+      - /home/mothra/mothracams-data:/data
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
