@@ -368,6 +368,8 @@ class CameraWorker:
         return r, webp, t_req
 
     def _ok(self) -> None:
+        if self.failures:
+            log.info("%s: back online after %d failures", self.spec.name, self.failures)
         self.failures = 0
         self.error = None
         self.last_ok_t = time.time()
@@ -379,7 +381,21 @@ class CameraWorker:
         self.error = f"{type(e).__name__}: {e}"
         self.state = "down"
         backoff = min(5 * 2 ** min(self.failures - 1, 5), 120)
-        log.warning("%s: %s (retry in %ds)", self.spec.name, self.error, backoff)
+        # Log the first failure and then every 20th, so a camera that's simply
+        # not deployed yet doesn't flood the log (state/error are in /api/cameras).
+        level = (
+            logging.WARNING
+            if self.failures == 1 or self.failures % 20 == 0
+            else logging.DEBUG
+        )
+        log.log(
+            level,
+            "%s: %s (failure %d, retry in %ds)",
+            self.spec.name,
+            self.error,
+            self.failures,
+            backoff,
+        )
         for fut in self._snaps:
             if not fut.done():
                 fut.set_exception(RuntimeError(self.error))
