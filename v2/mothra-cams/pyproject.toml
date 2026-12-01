@@ -1,0 +1,38 @@
+[project]
+name = "mothracams"
+version = "0.1.0"
+description = "MOTHRA mount and all-sky camera system: Pi image servers + central scheduler/web app"
+requires-python = ">=3.12"
+dependencies = [
+    "pydantic>=2.6",
+    "numpy>=1.26",
+]
+
+[project.optional-dependencies]
+# Installed in the Pi image server container
+pi = [
+    "fastapi>=0.110",
+    "uvicorn>=0.29",
+    "pillow>=10.3",
+    "opencv-python-headless>=4.9",
+    "zwoasi>=0.2",
+]
+# Lightweight client for poking a Pi by hand (scripts/expose.py)
+client = [
+    "requests>=2.31",
+]
+
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+line-length = 88
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+ignore = ["E501"]
