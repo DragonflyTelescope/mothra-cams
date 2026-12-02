@@ -77,6 +77,7 @@
   .badge.manual { color: var(--accent-2); border-color: var(--accent-2); }
   .badge.paused { color: var(--muted); }
   .badge.down { color: var(--danger); border-color: var(--danger); }
+  .badge.clock { color: var(--accent-2); border-color: var(--accent-2); }
 
   /* ---------- camera page ---------- */
   .cambar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 12px; }
@@ -279,6 +280,7 @@
             <dt>roof</dt><dd x-text="cam ? cam.roof + (cam.roof_applied !== cam.roof ? ' (using ' + cam.roof_applied + ')' : '') : ''"></dd>
             <dt>last change</dt><dd x-text="cam?.last_change_t ? santiago(cam.last_change_t) : '—'"></dd>
             <dt>sensor</dt><dd x-text="cam?.sensor_temp_c != null ? fmt(cam.sensor_temp_c, 1) + ' °C' : '—'"></dd>
+            <dt>Pi clock</dt><dd :class="Math.abs(cam?.clock_skew_s || 0) > 5 ? 'warn' : ''" x-text="clockText(cam?.clock_skew_s)"></dd>
           </dl>
         </div>
 
@@ -564,6 +566,7 @@ function camsApp() {
       if (c.live) b.push('live');
       if (c.mode === 'manual') b.push('manual');
       if (c.paused) b.push('paused');
+      if (c.clock_skew_s != null && Math.abs(c.clock_skew_s) > 5) b.push('clock');
       return b;
     },
     trackClass(c) { const m = c?.mount; return !m ? '' : (m.connected && m.tracking ? 'on' : 'off'); },
@@ -795,6 +798,13 @@ function camsApp() {
       if (!t) return '—';
       const o = short ? { hour: '2-digit', minute: '2-digit' } : { month: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' };
       return new Date(t * 1000).toLocaleString('en-GB', { timeZone: TZ, hour12: false, ...o });
+    },
+    clockText(sk) {
+      if (sk === null || sk === undefined) return '—';
+      const a = Math.abs(sk);
+      if (a <= 2) return 'in sync (' + sk.toFixed(2) + ' s)';
+      const amt = a < 120 ? a.toFixed(0) + ' s' : a < 7200 ? (a / 60).toFixed(0) + ' min' : a < 172800 ? (a / 3600).toFixed(1) + ' h' : (a / 86400).toFixed(1) + ' days';
+      return `${amt} ${sk > 0 ? 'behind' : 'ahead'}; timestamps corrected to elytron`;
     },
     age(t) {
       if (!t) return '';

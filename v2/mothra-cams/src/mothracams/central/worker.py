@@ -41,6 +41,10 @@ from mothracams.shared.models import Box, Ellipse, ExposeRequest, ExposeResponse
 log = logging.getLogger(__name__)
 
 LIVE_IDLE_S = 15 * 60
+# If a Pi's clock disagrees with elytron by more than this, frame timestamps
+# are moved onto elytron's clock (Pis have no RTC; without NTP they can be
+# months off after a reboot).
+CLOCK_TOL_S = 2.0
 HEALTH_EVERY_S = 60
 CIRCLE_RETRY_S = 10 * 60
 
@@ -151,6 +155,7 @@ class CameraWorker:
         self.last_ok_t: float | None = None
         self.health: dict | None = None
         self._health_t = 0.0
+        self.clock_skew: float | None = None  # elytron time - Pi time, seconds
 
         self.latest: Latest | None = None  # newest normal frame (archived or not)
         self.latest_live: Latest | None = None
@@ -259,6 +264,7 @@ class CameraWorker:
             "circle": s.circle.model_dump() if s.circle else None,
             "camera_model": cam_health.get("model"),
             "sensor_temp_c": cam_health.get("sensor_temp_c"),
+            "clock_skew_s": self.clock_skew,
             "latest": None
             if lt is None
             else {
@@ -463,9 +469,10 @@ class CameraWorker:
             return
         self.live.frames += 1
         self.state = "live"
+        t_live, _ = self._to_central_time(r, time.time())
         self.latest_live = Latest(
             webp=webp,
-            t=r.t_start,
+            t=t_live,
             exposure_s=r.exposure_s,
             gain=r.gain,
             width=r.out_shape[1],
@@ -486,6 +493,7 @@ class CameraWorker:
             await self._fail(e)
             return
         t_recv = time.time()
+        t_cap, skew = self._to_central_time(r, t_recv)
 
         # ---- metering + auto-exposure ----
         m = ae.meter(r.stats, s.circle, s.sky_band_frac)
@@ -527,7 +535,7 @@ class CameraWorker:
             change_frac = ch.frac_changed
             if ch.changed:
                 reason = "changed"
-                self.last_change_t = r.t_start
+                self.last_change_t = t_cap
             elif t_recv - self._last_archived_t > HEARTBEAT_S:
                 reason = "heartbeat"
             else:
@@ -548,7 +556,7 @@ class CameraWorker:
                     log.warning("%s: archive downscale failed: %s", self.spec.name, e)
             rec = FrameRecord(
                 camera=self.spec.name,
-                t_capture=r.t_start,
+                t_capture=t_cap,
                 t_received=t_recv,
                 exposure_s=r.exposure_s,
                 gain=r.gain,
@@ -560,7 +568,7 @@ class CameraWorker:
                 sky_frac=m.sky_frac,
                 change_frac=change_frac,
                 sensor_temp_c=r.sensor_temp_c,
-                clock_skew_s=round(t_recv - r.t_end, 3),
+                clock_skew_s=round(skew, 3),
             )
             try:
                 frame_id = await asyncio.to_thread(self.store.save, rec, save_bytes)
@@ -580,7 +588,7 @@ class CameraWorker:
         self.latest = Latest(
             webp=webp,
             thumb=thumb,
-            t=r.t_start,
+            t=t_cap,
             exposure_s=r.exposure_s,
             gain=r.gain,
             width=r.out_shape[1],
@@ -622,13 +630,29 @@ class CameraWorker:
     async def _refresh_health(self) -> None:
         self._health_t = time.time()
         try:
+            t0 = time.time()
             resp = await self.client.get(f"{self.spec.api_url}/health", timeout=5)
+            t1 = time.time()
             resp.raise_for_status()
             self.health = resp.json()
+            pi_t = self.health.get("time_utc")
+            if pi_t:
+                # midpoint of the request vs the Pi's clock: good to a few ms on the LAN
+                self.clock_skew = round((t0 + t1) / 2 - float(pi_t), 3)
         except Exception as e:  # noqa: BLE001
             if self.state == "starting":
                 self.state = "down"
                 self.error = f"health: {type(e).__name__}: {e}"
+
+    def _to_central_time(self, r: ExposeResponse, t_recv: float) -> tuple[float, float]:
+        """(exposure start on elytron's clock, skew used). Prefers the skew
+        measured via /health; falls back to estimating it from this reply."""
+        skew = self.clock_skew
+        if skew is None:
+            proc_s = sum(v for k, v in r.timings_ms.items() if k != "capture") / 1000
+            skew = t_recv - (r.t_end + proc_s)
+        t = r.t_start + skew if abs(skew) > CLOCK_TOL_S else r.t_start
+        return t, skew
 
     async def _maybe_detect_circle(self, webp: bytes, r: ExposeResponse) -> None:
         now = time.time()
