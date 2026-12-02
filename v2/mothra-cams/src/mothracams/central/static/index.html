@@ -1,0 +1,783 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MOTHRA Cams</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>
+<style>
+  :root {
+    --bg: #0b0d10; --panel: #13161b; --panel-2: #191d24; --border: #262b33;
+    --text: #e6e6e6; --muted: #8a919c; --accent: #6ee7b7; --accent-2: #f59e0b;
+    --danger: #f87171; --blue: #60a5fa;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text);
+    font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+  [x-cloak] { display: none !important; }
+  a { color: var(--accent); }
+  button, select, input {
+    font: inherit; color: var(--text); background: var(--panel-2); border: 1px solid var(--border);
+    border-radius: 6px; padding: 6px 10px; cursor: pointer;
+  }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent); color: #0b0d10; border-color: var(--accent); font-weight: 600; }
+  button.active { border-color: var(--accent); color: var(--accent); background: #10251d; }
+  button.warn { border-color: var(--accent-2); color: var(--accent-2); }
+  button.danger { border-color: var(--danger); color: var(--danger); }
+  button.small { padding: 2px 8px; font-size: 11px; }
+  button:disabled { opacity: .5; cursor: default; }
+  input[type=number], input[type=text], input[type=password] { cursor: text; }
+  input[type=number] { width: 96px; }
+  input[type=range] { accent-color: var(--accent); cursor: pointer; }
+
+  header {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 14px; padding: 12px 18px;
+    border-bottom: 1px solid var(--border); background: var(--panel); position: sticky; top: 0; z-index: 10;
+  }
+  header h1 { font-size: 15px; margin: 0; font-weight: 600; letter-spacing: .04em; cursor: pointer; }
+  header h1 span { color: var(--accent); }
+  .spacer { flex: 1; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip { background: var(--panel-2); border: 1px solid var(--border); border-radius: 6px; padding: 4px 9px; color: var(--muted); white-space: nowrap; }
+  .chip b { color: var(--text); font-weight: 500; }
+  .chip.good b { color: var(--accent); }
+  .chip.warn b { color: var(--accent-2); }
+  .chip.bad b { color: var(--danger); }
+  .muted { color: var(--muted); }
+  main { padding: 16px 18px 40px; }
+  h2.sec { font-size: 13px; font-weight: 600; margin: 4px 0 10px; display: flex; align-items: center; gap: 10px; }
+
+  /* ---------- home ---------- */
+  .allsky { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 12px; margin-bottom: 22px; }
+  .buildings { display: flex; flex-wrap: wrap; gap: 22px; align-items: flex-start; }
+  .building { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 12px; flex: 1 1 520px; }
+  .bgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  .slot { border: 1px dashed var(--border); border-radius: 8px; min-height: 60px; display: flex; align-items: center; justify-content: center; color: #3a4150; font-size: 11px; }
+  .tile { background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; cursor: pointer; transition: border-color .15s; position: relative; }
+  .tile:hover { border-color: var(--accent); }
+  .tile.down { border-color: var(--danger); }
+  .tile.stale { border-color: var(--accent-2); }
+  .tile.live { border-color: var(--blue); box-shadow: 0 0 0 1px var(--blue) inset; }
+  .thumb { aspect-ratio: 4 / 3; background: #000; display: flex; align-items: center; justify-content: center; }
+  .thumb img { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .thumb .none { color: #3a4150; font-size: 11px; }
+  .tile .down-msg { position: absolute; inset: 0 0 auto 0; aspect-ratio: 4/3; display: flex; align-items: center; justify-content: center;
+    background: rgba(11,13,16,.72); color: var(--danger); font-weight: 600; font-size: 12px; text-align: center; padding: 8px; }
+  .tline { display: flex; align-items: center; gap: 6px; padding: 5px 8px; font-size: 12px; }
+  .tline b { font-weight: 600; }
+  .tline .age { margin-left: auto; color: var(--muted); font-size: 11px; }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; border: 1px solid #4b5563; flex: none; }
+  .dot.on { background: var(--accent); border-color: var(--accent); box-shadow: 0 0 6px var(--accent); }
+  .dot.off { background: #6b7280; border-color: #6b7280; }
+  .badge { font-size: 10px; padding: 1px 5px; border-radius: 4px; border: 1px solid var(--border); color: var(--muted); }
+  .badge.live { color: var(--blue); border-color: var(--blue); }
+  .badge.manual { color: var(--accent-2); border-color: var(--accent-2); }
+  .badge.paused { color: var(--muted); }
+  .badge.down { color: var(--danger); border-color: var(--danger); }
+
+  /* ---------- camera page ---------- */
+  .cambar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 12px; }
+  .cambar h2 { margin: 0; font-size: 16px; }
+  .cam { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 14px; }
+  @media (max-width: 1000px) { .cam { grid-template-columns: 1fr; } }
+  .viewer { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  .imgbox { position: relative; background: #000; border-radius: 6px; overflow: hidden; display: flex; align-items: center; justify-content: center; min-height: 300px; }
+  .imgbox img { max-width: 100%; max-height: 72vh; display: block; }
+  .imgbox .cap { position: absolute; left: 8px; top: 8px; background: rgba(11,13,16,.75); border: 1px solid var(--border); border-radius: 6px; padding: 4px 8px; font-size: 11px; }
+  .imgbox .cap.r { left: auto; right: 8px; }
+  .tabs { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .scrub { display: flex; flex-direction: column; gap: 8px; }
+  .scrub .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .scrub input[type=range] { width: 100%; }
+  .side { display: flex; flex-direction: column; gap: 12px; }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 12px; }
+  .card h3 { margin: 0 0 8px; font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+  .kv { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; font-size: 12px; }
+  .kv dt { color: var(--muted); } .kv dd { margin: 0; word-break: break-word; }
+  .kv dd.bad { color: var(--danger); } .kv dd.warn { color: var(--accent-2); } .kv dd.good { color: var(--accent); }
+  .ctl { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
+  .ctl label { color: var(--muted); font-size: 12px; }
+  .note { color: var(--muted); font-size: 11px; line-height: 1.5; margin-top: 6px; }
+  .err { color: var(--danger); font-size: 12px; }
+
+  /* ---------- overlays ---------- */
+  .overlay { position: fixed; inset: 0; background: rgba(0,0,0,.7); z-index: 50; display: flex; align-items: center; justify-content: center; padding: 20px; }
+  .login { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 24px; width: 340px; display: flex; flex-direction: column; gap: 10px; }
+  .login h2 { margin: 0 0 6px; font-size: 15px; }
+  .modal { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; width: min(1200px, 100%); max-height: 95vh; overflow: auto; padding: 14px; }
+  .modal .mhead { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+  .modal .mhead h2 { margin: 0; font-size: 15px; }
+  .circ { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 14px; }
+  @media (max-width: 900px) { .circ { grid-template-columns: 1fr; } }
+  .circ .stage { position: relative; background: #000; border-radius: 6px; overflow: hidden; align-self: start; }
+  .circ .stage img { display: block; width: 100%; }
+  .circ .stage svg { position: absolute; inset: 0; width: 100%; height: 100%; cursor: crosshair; }
+  .slider { display: grid; grid-template-columns: 28px 1fr 64px; align-items: center; gap: 8px; margin: 6px 0; }
+  .slider input[type=number] { width: 64px; padding: 3px 5px; }
+  .toast { position: fixed; right: 18px; bottom: 18px; z-index: 60; background: var(--panel-2); border: 1px solid var(--accent); border-radius: 8px; padding: 10px 14px; max-width: 420px; box-shadow: 0 8px 30px rgba(0,0,0,.5); cursor: pointer; }
+  .toast.err { border-color: var(--danger); }
+  .spin { display: inline-block; width: 12px; height: 12px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; vertical-align: middle; margin-right: 6px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body x-data="camsApp()" x-init="init()" x-cloak>
+
+<!-- ---------- login ---------- -->
+<div class="overlay" x-show="!authed" x-cloak>
+  <form class="login" @submit.prevent="login()">
+    <h2>MOTHRA <span style="color:var(--accent)">Cams</span></h2>
+    <div class="muted">Shared password</div>
+    <input type="password" x-model="password" placeholder="password" autofocus>
+    <button class="primary" type="submit">Sign in</button>
+    <div class="err" x-text="loginError"></div>
+  </form>
+</div>
+
+<!-- ---------- header ---------- -->
+<header>
+  <h1 @click="go('')">MOTHRA <span>Cams</span></h1>
+  <div class="chips" x-show="data">
+    <span class="chip">sun <b x-text="fmt(data?.sun_alt, 1) + '°'"></b></span>
+    <template x-for="(roof, b) in (data?.roofs || {})" :key="b">
+      <span class="chip" :class="roof === 'open' ? 'good' : roof === 'unknown' ? 'warn' : ''">B<span x-text="b"></span> roof <b x-text="roof"></b></span>
+    </template>
+    <span class="chip good">ok <b x-text="counts.ok + '/' + counts.total"></b></span>
+    <span class="chip" :class="{bad: counts.down}" x-show="counts.down">down <b x-text="counts.down"></b></span>
+    <span class="chip" x-show="counts.live">live <b x-text="counts.live"></b></span>
+    <span class="chip" x-show="summary" :title="(summary?.kept || 0) + ' kept frames'">archive <b x-text="summary ? (summary.bytes / 1e9).toFixed(1) + ' GB' : ''"></b> · <b x-text="summary?.frames ?? ''"></b> frames</span>
+  </div>
+  <div class="spacer"></div>
+  <span class="muted" x-text="santiago(now / 1000, true) + ' CLT'"></span>
+  <button x-show="authEnabled" @click="logout()">Sign out</button>
+</header>
+
+<main x-show="authed">
+  <!-- =================== HOME =================== -->
+  <section x-show="view === 'home'">
+    <h2 class="sec">All-sky</h2>
+    <div class="allsky">
+      <template x-for="c in allskys" :key="'t' + c.name">
+        <div class="tile" :class="tileClass(c)" @click="go('cam/' + c.name)">
+          <div class="thumb">
+            <img x-show="c.latest" :src="thumbSrc(c)" :alt="c.name">
+            <span class="none" x-show="!c.latest">no frame yet</span>
+          </div>
+          <div class="down-msg" x-show="c.state === 'down'" x-text="'DOWN · ' + (c.error || '')"></div>
+          <div class="tline">
+            <b x-text="c.name"></b>
+            <template x-for="bd in badges(c)" :key="bd"><span class="badge" :class="bd" x-text="bd"></span></template>
+            <span class="muted" x-text="c.phase || ''"></span>
+            <span class="age" x-text="age(c.latest?.t)"></span>
+          </div>
+        </div>
+      </template>
+    </div>
+
+    <div class="buildings">
+      <template x-for="b in buildings" :key="b">
+        <div class="building">
+          <h2 class="sec">Building <span x-text="b"></span>
+            <span class="chip" :class="data?.roofs?.[b] === 'open' ? 'good' : data?.roofs?.[b] === 'unknown' ? 'warn' : ''">roof <b x-text="data?.roofs?.[b] || '?'"></b></span>
+          </h2>
+          <div class="bgrid">
+            <template x-for="slot in slots(b)" :key="slot.key">
+              <div :style="'grid-column:' + slot.col + ';grid-row:' + slot.row">
+                <template x-if="!slot.cam">
+                  <div class="slot" x-text="'m' + slot.col + slot.row"></div>
+                </template>
+                <template x-if="slot.cam">
+                  <div class="tile" :class="tileClass(slot.cam)" @click="go('cam/' + slot.cam.name)">
+                    <div class="thumb">
+                      <img x-show="slot.cam.latest" :src="thumbSrc(slot.cam)" :alt="slot.cam.name" loading="lazy">
+                      <span class="none" x-show="!slot.cam.latest">no frame yet</span>
+                    </div>
+                    <div class="down-msg" x-show="slot.cam.state === 'down'">DOWN</div>
+                    <div class="tline">
+                      <span class="dot" :class="trackClass(slot.cam)" :title="trackTitle(slot.cam)"></span>
+                      <b x-text="slot.cam.name"></b>
+                      <template x-for="bd in badges(slot.cam)" :key="bd"><span class="badge" :class="bd" x-text="bd"></span></template>
+                      <span class="age" x-text="age(slot.cam.latest?.t)"></span>
+                    </div>
+                  </div>
+                </template>
+              </div>
+            </template>
+          </div>
+        </div>
+      </template>
+    </div>
+  </section>
+
+  <!-- =================== CAMERA =================== -->
+  <section x-show="view === 'cam' && cam">
+    <div class="cambar">
+      <button @click="go('')">← all cameras</button>
+      <h2 x-text="cam?.name"></h2>
+      <template x-for="bd in (cam ? badges(cam) : [])" :key="bd"><span class="badge" :class="bd" x-text="bd"></span></template>
+      <span class="chip">phase <b x-text="cam?.phase || '—'"></b></span>
+      <span class="chip" x-show="cam?.kind === 'mount'"><span class="dot" :class="trackClass(cam)" style="margin-right:6px"></span><b x-text="trackTitle(cam)"></b></span>
+      <span class="chip">camera <b x-text="cam?.camera_model || '—'"></b></span>
+    </div>
+
+    <div class="cam">
+      <!-- ---- viewer ---- -->
+      <div class="viewer">
+        <div class="tabs">
+          <button :class="{active: source === 'latest'}" @click="setSource('latest')">Latest</button>
+          <button :class="{active: source === 'live'}" @click="setSource('live')">Live</button>
+          <button :class="{active: source === 'history'}" @click="setSource('history')">History</button>
+          <span class="spacer"></span>
+          <span class="muted" x-show="source === 'live' && cam?.live" x-text="'live · ' + (cam?.live?.frames || 0) + ' frames · ' + liveFps.toFixed(1) + ' fps · ends in ' + Math.ceil((cam?.live?.expires_in_s || 0) / 60) + ' min idle'"></span>
+        </div>
+
+        <div class="imgbox">
+          <img x-show="mainSrc" :src="mainSrc" alt="">
+          <span class="muted" x-show="!mainSrc" style="padding:40px" x-text="mainEmpty"></span>
+          <div class="cap" x-show="mainMeta" x-text="mainMeta"></div>
+          <div class="cap r" x-show="source === 'history' && curFrame?.keep" style="color:var(--accent-2)">kept</div>
+        </div>
+
+        <!-- history scrubber -->
+        <div class="scrub" x-show="source === 'history'">
+          <div class="row">
+            <select x-model="night" @change="loadNight()">
+              <template x-for="n in nights" :key="n.night">
+                <option :value="n.night" x-text="n.night + '  (' + n.n + ' frames' + (n.kept ? ', ' + n.kept + ' kept' : '') + ')'"></option>
+              </template>
+            </select>
+            <button @click="step(-1)" :disabled="!frames.length">◀</button>
+            <button @click="togglePlay()" :disabled="!frames.length" x-text="playing ? 'pause' : 'play'"></button>
+            <button @click="step(1)" :disabled="!frames.length">▶</button>
+            <select x-model.number="fps">
+              <option value="4">4 fps</option><option value="8">8 fps</option><option value="15">15 fps</option><option value="30">30 fps</option>
+            </select>
+            <span class="muted" x-text="frames.length ? (idx + 1) + ' / ' + frames.length : 'no frames'"></span>
+            <span class="spacer"></span>
+            <button class="small" @click="toggleKeep()" :disabled="!curFrame" x-text="curFrame?.keep ? 'unkeep frame' : 'keep frame'"></button>
+            <button class="small" @click="keepNight(true)" :disabled="!night">keep night</button>
+            <button class="small" @click="keepNight(false)" :disabled="!night">unkeep night</button>
+          </div>
+          <input type="range" min="0" :max="Math.max(0, frames.length - 1)" x-model.number="idx" @input="showFrame()" :disabled="!frames.length">
+          <div class="note">Frames older than <span x-text="summary?.retention_days ?? 7"></span> days are deleted unless kept. Roof-closed frames are only saved when the scene changes (plus one every 15 min).</div>
+        </div>
+      </div>
+
+      <!-- ---- side panel ---- -->
+      <div class="side">
+        <div class="card">
+          <h3>Status</h3>
+          <dl class="kv">
+            <dt>state</dt><dd :class="cam?.state === 'down' ? 'bad' : cam?.state === 'ok' ? 'good' : ''" x-text="cam?.state"></dd>
+            <template x-if="cam?.error"><div style="display:contents"><dt>error</dt><dd class="bad" x-text="cam.error"></dd></div></template>
+            <dt>last frame</dt><dd x-text="cam?.latest ? santiago(cam.latest.t) + ' (' + age(cam.latest.t) + ' ago)' : '—'"></dd>
+            <dt>settings</dt><dd x-text="cam?.latest ? fmtExp(cam.latest.exposure_s) + ' · gain ' + cam.latest.gain : '—'"></dd>
+            <dt>sky level</dt><dd x-text="cam?.latest?.sky_frac != null ? (cam.latest.sky_frac * 100).toFixed(1) + '% of full scale' : '—'"></dd>
+            <dt>cadence</dt><dd x-text="cam?.interval_s === 0 ? 'back-to-back' : cam?.interval_s ? 'every ' + cam.interval_s + ' s' : '—'"></dd>
+            <dt>roof</dt><dd x-text="cam ? cam.roof + (cam.roof_applied !== cam.roof ? ' (using ' + cam.roof_applied + ')' : '') : ''"></dd>
+            <dt>last change</dt><dd x-text="cam?.last_change_t ? santiago(cam.last_change_t) : '—'"></dd>
+            <dt>sensor</dt><dd x-text="cam?.sensor_temp_c != null ? fmt(cam.sensor_temp_c, 1) + ' °C' : '—'"></dd>
+          </dl>
+        </div>
+
+        <div class="card" x-show="cam?.kind === 'mount'">
+          <h3>Mount <span class="dot" :class="trackClass(cam)"></span></h3>
+          <dl class="kv" x-show="cam?.mount">
+            <dt>tracking</dt><dd :class="cam?.mount?.tracking ? 'good' : ''" x-text="cam?.mount ? (cam.mount.connected ? (cam.mount.tracking ? 'tracking' : 'not tracking') : 'disconnected') : ''"></dd>
+            <dt>alt / az</dt><dd x-text="fmt(cam?.mount?.mount_alt, 2) + '° / ' + fmt(cam?.mount?.mount_az, 2) + '°'"></dd>
+            <dt>RA / Dec</dt><dd x-text="fmtRA(cam?.mount?.mount_ra) + ' / ' + fmtDec(cam?.mount?.mount_dec)"></dd>
+          </dl>
+          <div class="muted" x-show="!cam?.mount">no data from the mount server</div>
+        </div>
+
+        <div class="card">
+          <h3>Exposure</h3>
+          <div class="ctl">
+            <button :class="{active: cam?.mode === 'auto'}" @click="setMode('auto')">auto</button>
+            <button :class="{active: cam?.mode === 'manual'}" @click="setMode('manual')">manual</button>
+            <span class="muted" x-show="cam?.mode === 'auto' && cam?.ae?.exposure_s" x-text="'next: ' + fmtExp(cam?.ae?.exposure_s) + ' · gain ' + cam?.ae?.gain"></span>
+          </div>
+          <div class="ctl" x-show="cam?.mode === 'manual'">
+            <label>exp (s)</label><input type="number" step="any" min="0.000032" x-model.number="manExp">
+            <label>gain</label><input type="number" step="1" min="0" style="width:70px" x-model.number="manGain">
+            <button class="primary" @click="applyManual()">apply</button>
+          </div>
+          <div class="ctl" x-show="cam?.mode === 'manual'">
+            <button @click="saveDefaults()" :title="'Use these settings (and the sky brightness they give) as the auto starting point/target for ' + (cam?.phase || 'this phase')">save as auto default for <span x-text="cam?.phase"></span></button>
+          </div>
+          <div class="ctl">
+            <button @click="snap()" :disabled="busy.snap || cam?.live"><span class="spin" x-show="busy.snap"></span>snap now</button>
+            <button x-show="!cam?.paused" class="warn" @click="post('/api/cameras/' + cam.name + '/pause').then(() => refresh())">pause capture</button>
+            <button x-show="cam?.paused" class="primary" @click="post('/api/cameras/' + cam.name + '/resume').then(() => refresh())">resume capture</button>
+          </div>
+          <div class="note">Manual settings stick until you switch back to auto. "Snap" saves a frame immediately.</div>
+        </div>
+
+        <div class="card">
+          <h3>Live <span class="badge live" x-show="cam?.live">on</span></h3>
+          <div class="ctl" x-show="!cam?.live">
+            <button class="primary" @click="setSource('live')">start live view</button>
+          </div>
+          <div x-show="cam?.live">
+            <div class="ctl">
+              <label>exp (s)</label><input type="number" step="any" min="0.000032" max="60" x-model.number="liveExp">
+              <label>gain</label><input type="number" step="1" min="0" style="width:70px" x-model.number="liveGain">
+              <button class="primary" @click="applyLive()">apply</button>
+            </div>
+            <div class="ctl">
+              <button class="small" @click="nudgeLive(0.5)">exp ÷2</button>
+              <button class="small" @click="nudgeLive(2)">exp ×2</button>
+              <button class="danger" @click="stopLive()">stop live</button>
+            </div>
+          </div>
+          <div class="note">Scheduled capture pauses during live view; live frames are binned 2×2 and not saved. Live ends after 15 min without anyone watching.</div>
+        </div>
+
+        <div class="card">
+          <h3>Image circle</h3>
+          <dl class="kv" x-show="cam?.circle">
+            <dt>centre</dt><dd x-text="fmt(cam?.circle?.cx, 3) + ', ' + fmt(cam?.circle?.cy, 3)"></dd>
+            <dt>radii</dt><dd x-text="fmt(cam?.circle?.rx, 3) + ' × ' + fmt(cam?.circle?.ry, 3)"></dd>
+          </dl>
+          <div class="muted" x-show="!cam?.circle">not set yet (auto-detects on a bright frame)</div>
+          <div class="ctl"><button @click="openCircle()">edit…</button></div>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- ---------- circle editor ---------- -->
+<div class="overlay" x-show="circ.open" x-cloak @keydown.escape.window="circ.open = false">
+  <div class="modal" @click.stop>
+    <div class="mhead">
+      <h2>Image circle · <span x-text="cam?.name"></span></h2>
+      <span class="muted" x-show="circ.loading"><span class="spin"></span>taking a full-frame preview…</span>
+      <span class="spacer"></span>
+      <button @click="circ.open = false">close</button>
+    </div>
+    <div class="circ">
+      <div class="stage">
+        <img :src="circ.src" x-show="circ.src" alt="">
+        <svg viewBox="0 0 1 1" preserveAspectRatio="none" x-show="circ.src" @click="circClick($event)">
+          <ellipse :cx="circ.e.cx" :cy="circ.e.cy" :rx="circ.e.rx" :ry="circ.e.ry" fill="none" stroke="#6ee7b7" stroke-width="2" vector-effect="non-scaling-stroke"></ellipse>
+          <line x1="0" x2="1" :y1="circ.e.cy - circ.e.ry + circ.band * 2 * circ.e.ry" :y2="circ.e.cy - circ.e.ry + circ.band * 2 * circ.e.ry"
+                stroke="#f59e0b" stroke-width="1" stroke-dasharray="6 4" vector-effect="non-scaling-stroke"></line>
+          <circle :cx="circ.e.cx" :cy="circ.e.cy" r="0.004" fill="#6ee7b7"></circle>
+        </svg>
+        <div class="muted" x-show="!circ.src && !circ.loading" style="padding:40px">no preview</div>
+      </div>
+      <div>
+        <div class="note" style="margin-top:0">Click the image to move the centre. The orange line is the bottom of the sky band used for auto-exposure; it's the area above it inside the circle.</div>
+        <template x-for="k in ['cx', 'cy', 'rx', 'ry']" :key="k">
+          <div class="slider">
+            <label x-text="k"></label>
+            <input type="range" :min="k.startsWith('r') ? 0.05 : 0" :max="k.startsWith('r') ? 1.5 : 1" step="0.001" x-model.number="circ.e[k]">
+            <input type="number" step="0.001" x-model.number="circ.e[k]">
+          </div>
+        </template>
+        <div class="slider">
+          <label>sky</label>
+          <input type="range" min="0.1" max="1" step="0.01" x-model.number="circ.band">
+          <input type="number" step="0.01" x-model.number="circ.band">
+        </div>
+        <div class="ctl">
+          <button @click="circDetect()" :disabled="circ.busy || !circ.src"><span class="spin" x-show="circ.busy"></span>auto-detect</button>
+          <button @click="circPreview()" :disabled="circ.loading">new preview</button>
+        </div>
+        <div class="note" x-text="circ.note"></div>
+        <div class="ctl" style="margin-top:14px">
+          <button class="primary" @click="circSave()">save</button>
+          <button class="danger" @click="circClear()">clear circle</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" :class="{err: toastErr}" x-show="toast" x-cloak x-text="toast" @click="toast = ''"></div>
+
+<script>
+// ---------------------------------------------------------------------------
+// helpers
+// ---------------------------------------------------------------------------
+const TZ = 'America/Santiago';
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+function camsApp() {
+  return {
+    authed: false, authEnabled: true, password: '', loginError: '',
+    data: null, summary: null, now: Date.now(),
+    view: 'home', cam: null, camName: null,
+    // viewer
+    source: 'latest', liveSrc: null, liveT: null, liveFps: 0, _liveLoop: 0,
+    nights: [], night: '', frames: [], idx: 0, playing: false, fps: 8, _playTimer: null,
+    manExp: 1, manGain: 200, liveExp: 0.5, liveGain: 200,
+    busy: { snap: false },
+    circ: { open: false, src: null, loading: false, busy: false, note: '', e: { cx: .5, cy: .5, rx: .45, ry: .45 }, band: 0.35 },
+    toast: '', toastErr: false, _toastTimer: null,
+
+    // ---------------- lifecycle ----------------
+    async init() {
+      try {
+        const r = await (await fetch('/api/ui/check-auth')).json();
+        this.authEnabled = r.auth_enabled; this.authed = r.authenticated;
+      } catch (e) { this.authed = false; }
+      window.addEventListener('hashchange', () => this.route());
+      setInterval(() => { this.now = Date.now(); }, 1000);
+      setInterval(() => this.refresh(), 5000);
+      setInterval(() => this.loadSummary(), 60000);
+      if (this.authed) await this.start();
+    },
+    async start() {
+      await this.refresh();
+      this.loadSummary();
+      this.route();
+    },
+    async login() {
+      this.loginError = '';
+      const r = await fetch('/api/ui/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: this.password }) });
+      if (!r.ok) { this.loginError = r.status === 401 ? 'Invalid password' : 'Login failed (' + r.status + ')'; return; }
+      this.password = ''; this.authed = true;
+      await this.start();
+    },
+    async logout() {
+      this.stopLiveLoop();
+      await fetch('/api/ui/logout', { method: 'POST' });
+      this.authed = false;
+    },
+    async api(path) {
+      const r = await fetch(path);
+      if (r.status === 401) { this.authed = false; throw new Error('not signed in'); }
+      if (!r.ok) throw new Error((await r.text()) || r.statusText);
+      return r.json();
+    },
+    async post(path, body, method) {
+      const r = await fetch(path, { method: method || 'POST', headers: { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
+      if (r.status === 401) { this.authed = false; throw new Error('not signed in'); }
+      if (!r.ok) {
+        let detail = r.statusText;
+        try { detail = (await r.json()).detail || detail; } catch (e) {}
+        const msg = typeof detail === 'string' ? detail : JSON.stringify(detail);
+        this.notify(msg, true);
+        throw new Error(msg);
+      }
+      return r.json();
+    },
+    async refresh() {
+      if (!this.authed) return;
+      try { this.data = await this.api('/api/cameras'); } catch (e) { return; }
+      if (this.camName) {
+        const c = this.data.cameras.find(x => x.name === this.camName);
+        if (c) {
+          const wasManual = this.cam?.mode === 'manual', wasLive = !!this.cam?.live;
+          this.cam = c;
+          if (c.mode === 'manual' && !wasManual) { this.manExp = c.manual.exposure_s; this.manGain = c.manual.gain; }
+          if (c.live && !wasLive) { this.liveExp = c.live.exposure_s; this.liveGain = c.live.gain; }
+        }
+      }
+    },
+    async loadSummary() {
+      if (!this.authed) return;
+      try { this.summary = await this.api('/api/ui/summary'); } catch (e) {}
+    },
+
+    // ---------------- routing ----------------
+    go(path) { location.hash = path ? '#/' + path : ''; },
+    route() {
+      const m = location.hash.match(/^#\/cam\/([\w]+)/);
+      if (m) this.openCam(m[1]); else this.closeCam();
+    },
+    openCam(name) {
+      if (this.camName !== name) this.closeCam();
+      this.camName = name; this.view = 'cam';
+      this.cam = this.data?.cameras.find(x => x.name === name) || null;
+      if (this.cam) {
+        this.manExp = this.cam.manual.exposure_s; this.manGain = this.cam.manual.gain;
+        // already in live mode (e.g. page reload): show it
+        this.setSource(this.cam.live ? 'live' : 'latest');
+      }
+      window.scrollTo(0, 0);
+    },
+    closeCam() {
+      if (this.source === 'live' && this.cam?.live) this.stopLive(true);
+      this.stopLiveLoop(); this.stopPlay();
+      this.view = 'home'; this.cam = null; this.camName = null;
+      this.source = 'latest'; this.frames = []; this.nights = []; this.night = '';
+    },
+
+    // ---------------- home grid ----------------
+    get allskys() { return (this.data?.cameras || []).filter(c => c.kind === 'allsky'); },
+    get buildings() { return [...new Set((this.data?.cameras || []).filter(c => c.kind === 'mount').map(c => c.building))].sort(); },
+    slots(b) {
+      const cams = (this.data?.cameras || []).filter(c => c.kind === 'mount' && c.building === b);
+      const out = [];
+      for (let row = 1; row <= 5; row++)
+        for (let col = 1; col <= 3; col++)
+          out.push({ key: b + '-' + col + row, col, row, cam: cams.find(c => c.col === col && c.row === row) || null });
+      return out;
+    },
+    get counts() {
+      const cs = this.data?.cameras || [];
+      return { total: cs.length, ok: cs.filter(c => c.state === 'ok' || c.state === 'live').length,
+               down: cs.filter(c => c.state === 'down').length, live: cs.filter(c => c.live).length };
+    },
+    thumbSrc(c) { return c.latest ? `/api/ui/cameras/${c.name}/latest.webp?live=0&t=${c.latest.t}` : ''; },
+    stale(c) {
+      if (!c.latest || c.state === 'paused' || c.live) return false;
+      const lim = Math.max(300, 3 * (c.interval_s || 0) + 120);
+      return this.now / 1000 - c.latest.t > lim && c.phase && !c.phase.endsWith('closed');
+    },
+    tileClass(c) { return { down: c.state === 'down', live: !!c.live, stale: c.state !== 'down' && this.stale(c) }; },
+    badges(c) {
+      const b = [];
+      if (c.state === 'down') b.push('down');
+      if (c.live) b.push('live');
+      if (c.mode === 'manual') b.push('manual');
+      if (c.paused) b.push('paused');
+      return b;
+    },
+    trackClass(c) { const m = c?.mount; return !m ? '' : (m.connected && m.tracking ? 'on' : 'off'); },
+    trackTitle(c) { const m = c?.mount; return !m ? 'no mount data' : !m.connected ? 'disconnected' : m.tracking ? 'tracking' : 'not tracking'; },
+
+    // ---------------- viewer ----------------
+    get curFrame() { return this.frames[this.idx] || null; },
+    get mainSrc() {
+      if (!this.cam) return null;
+      if (this.source === 'live') return this.liveSrc;
+      if (this.source === 'history') return this.curFrame ? `/api/ui/frames/${this.curFrame.id}.webp` : null;
+      return this.cam.latest ? `/api/ui/cameras/${this.cam.name}/latest.webp?live=0&t=${this.cam.latest.t}` : null;
+    },
+    get mainEmpty() {
+      if (this.source === 'live') return 'waiting for the first live frame…';
+      if (this.source === 'history') return 'no saved frames for this night';
+      return this.cam?.state === 'down' ? 'camera down: ' + (this.cam.error || '') : 'no frame yet';
+    },
+    get mainMeta() {
+      if (!this.cam) return '';
+      if (this.source === 'live') return this.liveT ? `LIVE · ${this.santiago(this.liveT)} · ${this.fmtExp(this.cam.live?.exposure_s)} · gain ${this.cam.live?.gain}` : '';
+      if (this.source === 'history') {
+        const f = this.curFrame; if (!f) return '';
+        return `${this.santiago(f.t_capture)} · ${this.fmtExp(f.exposure_s)} · gain ${f.gain} · ${f.phase} · ${f.reason}`;
+      }
+      const l = this.cam.latest; if (!l) return '';
+      return `${this.santiago(l.t)} · ${this.fmtExp(l.exposure_s)} · gain ${l.gain} · ${l.archived ? 'saved (' + l.reason + ')' : 'not saved (unchanged)'}`;
+    },
+    async setSource(s) {
+      if (s === this.source && s !== 'live') return;
+      if (this.source === 'live' && s !== 'live') await this.stopLive(true);
+      this.stopPlay();
+      this.source = s;
+      if (s === 'live') await this.startLive();
+      if (s === 'history') await this.loadNights();
+    },
+
+    // ---- live ----
+    async startLive() {
+      if (!this.cam) return;
+      if (!this.cam.live) {
+        try { await this.post(`/api/cameras/${this.cam.name}/live/start`, {}); } catch (e) { this.source = 'latest'; return; }
+        await this.refresh();
+        if (this.cam?.live) { this.liveExp = this.cam.live.exposure_s; this.liveGain = this.cam.live.gain; }
+      }
+      this.runLiveLoop();
+    },
+    async runLiveLoop() {
+      const token = ++this._liveLoop;
+      const name = this.cam.name;
+      let last = null, times = [];
+      while (token === this._liveLoop && this.source === 'live' && this.camName === name) {
+        try {
+          const r = await fetch(`/api/ui/cameras/${name}/latest.webp?live=1&n=${Date.now()}`);
+          if (r.status === 401) { this.authed = false; return; }
+          if (r.ok && r.headers.get('X-Frame-Kind') === 'live') {
+            const t = parseFloat(r.headers.get('X-Frame-Time'));
+            if (t !== last) {
+              const url = URL.createObjectURL(await r.blob());
+              const old = this.liveSrc; this.liveSrc = url; this.liveT = t; last = t;
+              if (old) setTimeout(() => URL.revokeObjectURL(old), 2000);
+              times.push(performance.now()); times = times.slice(-6);
+              this.liveFps = times.length > 1 ? 1000 * (times.length - 1) / (times[times.length - 1] - times[0]) : 0;
+            }
+          }
+        } catch (e) { /* keep trying */ }
+        await sleep(200);
+      }
+    },
+    stopLiveLoop() {
+      this._liveLoop++;
+      if (this.liveSrc) { URL.revokeObjectURL(this.liveSrc); }
+      this.liveSrc = null; this.liveT = null; this.liveFps = 0;
+    },
+    async stopLive(quiet) {
+      this.stopLiveLoop();
+      if (this.cam?.live) { try { await this.post(`/api/cameras/${this.cam.name}/live/stop`); } catch (e) {} }
+      if (!quiet) { this.source = 'latest'; }
+      await this.refresh();
+    },
+    async applyLive() {
+      await this.post(`/api/cameras/${this.cam.name}/live/settings`, { exposure_s: this.liveExp, gain: this.liveGain });
+      await this.refresh();
+    },
+    nudgeLive(f) {
+      this.liveExp = +Math.min(60, Math.max(0.000032, this.liveExp * f)).toPrecision(3);
+      this.applyLive();
+    },
+
+    // ---- history ----
+    async loadNights() {
+      this.nights = await this.api('/api/ui/nights?camera=' + this.cam.name);
+      if (!this.nights.find(n => n.night === this.night)) this.night = this.nights[0]?.night || '';
+      await this.loadNight();
+    },
+    async loadNight() {
+      this.stopPlay();
+      const n = this.nights.find(x => x.night === this.night);
+      if (!n) { this.frames = []; return; }
+      const d = await this.api(`/api/ui/cameras/${this.cam.name}/frames?start=${n.t0 - 1}&end=${n.t1 + 1}&limit=20000`);
+      this.frames = d.frames;
+      this.idx = Math.max(0, this.frames.length - 1);
+    },
+    showFrame() { this.idx = Math.min(Math.max(0, this.idx), Math.max(0, this.frames.length - 1)); },
+    step(d) { this.stopPlay(); this.idx = Math.min(Math.max(0, this.idx + d), this.frames.length - 1); },
+    togglePlay() { this.playing ? this.stopPlay() : this.play(); },
+    play() {
+      if (!this.frames.length) return;
+      if (this.idx >= this.frames.length - 1) this.idx = 0;
+      this.playing = true;
+      const tick = () => {
+        if (!this.playing) return;
+        // preload a few frames ahead so playback doesn't stutter
+        for (let k = 1; k <= 4; k++) { const f = this.frames[this.idx + k]; if (f) { const im = new Image(); im.src = `/api/ui/frames/${f.id}.webp`; } }
+        if (this.idx >= this.frames.length - 1) { this.stopPlay(); return; }
+        this.idx++;
+        this._playTimer = setTimeout(tick, 1000 / this.fps);
+      };
+      tick();
+    },
+    stopPlay() { this.playing = false; clearTimeout(this._playTimer); },
+    async toggleKeep() {
+      const f = this.curFrame; if (!f) return;
+      const r = await this.post(`/api/ui/frames/${f.id}/keep`, { keep: !f.keep });
+      f.keep = r.keep ? 1 : 0;
+    },
+    async keepNight(keep) {
+      const r = await this.post('/api/ui/nights/keep', { night: this.night, camera: this.cam.name, keep });
+      this.notify(`${keep ? 'Kept' : 'Unkept'} ${r.frames} frames of ${this.night}`);
+      await this.loadNights();
+    },
+
+    // ---- exposure controls ----
+    async setMode(mode) {
+      const r = await this.post(`/api/cameras/${this.cam.name}/mode`, { mode });
+      this.manExp = r.manual.exposure_s; this.manGain = r.manual.gain;
+      await this.refresh();
+    },
+    async applyManual() {
+      await this.post(`/api/cameras/${this.cam.name}/mode`, { mode: 'manual', exposure_s: this.manExp, gain: this.manGain });
+      this.notify('Manual settings applied; next frame uses them');
+      await this.refresh();
+    },
+    async saveDefaults() {
+      const r = await this.post(`/api/cameras/${this.cam.name}/save-defaults`);
+      const o = r.override;
+      this.notify(`Saved auto default for ${r.phase}: ${this.fmtExp(o.exposure_s)}, gain ${o.gain}` +
+        (o.sky_target ? `, sky target ${(o.sky_target * 100).toFixed(1)}%` : '') + (r.note ? ' · ' + r.note : ''));
+    },
+    async snap() {
+      this.busy.snap = true;
+      try {
+        const r = await this.post(`/api/cameras/${this.cam.name}/snap`);
+        this.notify('Snapped and saved frame #' + r.frame_id);
+        await this.refresh();
+      } catch (e) {} finally { this.busy.snap = false; }
+    },
+
+    // ---- image circle editor ----
+    async openCircle() {
+      const c = this.cam.circle;
+      this.circ.e = c ? { ...c } : { cx: .5, cy: .5, rx: .45, ry: .45 };
+      this.circ.band = 0.35; this.circ.note = ''; this.circ.open = true;
+      try { const d = await this.api('/api/cameras/' + this.cam.name); this.circ.band = d.settings?.sky_band_frac ?? 0.35; } catch (e) {}
+      await this.circPreview();
+    },
+    async circPreview() {
+      this.circ.loading = true;
+      try {
+        const r = await fetch(`/api/ui/cameras/${this.cam.name}/preview.webp`, { method: 'POST' });
+        if (!r.ok) throw new Error((await r.json()).detail || r.statusText);
+        if (this.circ.src) URL.revokeObjectURL(this.circ.src);
+        this.circ.src = URL.createObjectURL(await r.blob());
+      } catch (e) { this.circ.note = 'preview failed: ' + e.message; }
+      finally { this.circ.loading = false; }
+    },
+    circClick(ev) {
+      const rect = ev.currentTarget.getBoundingClientRect();
+      this.circ.e.cx = +((ev.clientX - rect.left) / rect.width).toFixed(3);
+      this.circ.e.cy = +((ev.clientY - rect.top) / rect.height).toFixed(3);
+    },
+    async circDetect() {
+      this.circ.busy = true;
+      try {
+        const r = await this.post(`/api/cameras/${this.cam.name}/circle/detect?save=false`);
+        if (r.circle) { for (const k of ['cx', 'cy', 'rx', 'ry']) this.circ.e[k] = +r.circle[k].toFixed(3); }
+        this.circ.note = (r.circle ? 'detected: ' : 'not found: ') + r.note + (r.circle ? ' (not saved yet)' : '');
+      } catch (e) {} finally { this.circ.busy = false; }
+    },
+    async circSave() {
+      await this.post(`/api/cameras/${this.cam.name}/circle`, this.circ.e, 'PUT');
+      await this.post(`/api/cameras/${this.cam.name}/tuning`, { sky_band_frac: this.circ.band }, 'PUT');
+      this.circ.open = false;
+      this.notify('Image circle saved; applies from the next frame');
+      await this.refresh();
+    },
+    async circClear() {
+      await this.post(`/api/cameras/${this.cam.name}/circle`, null, 'PUT');
+      this.circ.open = false;
+      this.notify('Image circle cleared; it will auto-detect again on a bright frame');
+      await this.refresh();
+    },
+
+    // ---------------- formatting ----------------
+    notify(msg, err) {
+      this.toast = msg; this.toastErr = !!err;
+      clearTimeout(this._toastTimer);
+      this._toastTimer = setTimeout(() => { this.toast = ''; }, err ? 12000 : 6000);
+    },
+    fmt(v, d) { return (v === null || v === undefined || Number.isNaN(v)) ? '—' : Number(v).toFixed(d); },
+    fmtExp(s) {
+      if (s === null || s === undefined) return '—';
+      if (s >= 1) return (+s.toFixed(2)) + ' s';
+      if (s >= 0.001) return (+(s * 1000).toFixed(1)) + ' ms';
+      return Math.round(s * 1e6) + ' µs';
+    },
+    fmtRA(h) {
+      if (h === null || h === undefined) return '—';
+      const hh = Math.floor(h), mm = Math.floor((h - hh) * 60), ss = ((h - hh) * 60 - mm) * 60;
+      return `${String(hh).padStart(2, '0')}h${String(mm).padStart(2, '0')}m${ss.toFixed(0).padStart(2, '0')}s`;
+    },
+    fmtDec(d) {
+      if (d === null || d === undefined) return '—';
+      const s = d < 0 ? '-' : '+', a = Math.abs(d), dd = Math.floor(a), mm = Math.floor((a - dd) * 60), ss = ((a - dd) * 60 - mm) * 60;
+      return `${s}${String(dd).padStart(2, '0')}°${String(mm).padStart(2, '0')}'${ss.toFixed(0).padStart(2, '0')}"`;
+    },
+    santiago(t, short) {
+      if (!t) return '—';
+      const o = short ? { hour: '2-digit', minute: '2-digit' } : { month: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' };
+      return new Date(t * 1000).toLocaleString('en-GB', { timeZone: TZ, hour12: false, ...o });
+    },
+    age(t) {
+      if (!t) return '';
+      const s = Math.max(0, this.now / 1000 - t);
+      if (s < 90) return Math.round(s) + 's';
+      if (s < 5400) return Math.round(s / 60) + 'm';
+      if (s < 172800) return Math.round(s / 3600) + 'h';
+      return Math.round(s / 86400) + 'd';
+    },
+  };
+}
+</script>
+</body>
+</html>

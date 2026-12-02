@@ -561,8 +561,8 @@ class CameraWorker:
         if e is not None:
             self.settings.update(self.spec.name, circle=e)
 
-    async def detect_circle_now(self, save: bool = True) -> tuple[Ellipse | None, str]:
-        """Take an uncropped, unmasked frame and fit the image circle to it."""
+    async def take_uncropped(self, max_dim: int = 1200) -> bytes:
+        """A full-frame, unmasked frame with the current settings (circle editing)."""
         s = self.settings.get(self.spec.name)
         exp, gain = (
             (self.live.exposure_s, self.live.gain)
@@ -570,9 +570,14 @@ class CameraWorker:
             else self._current_normal_settings(s)
         )
         req = ExposeRequest(
-            exposure_s=exp, gain=gain, wait_s=exp + 60, max_dim=1000, webp_quality=80
+            exposure_s=exp, gain=gain, wait_s=exp + 60, max_dim=max_dim, webp_quality=80
         )
-        r, webp, _ = await self._expose(req)
+        _, webp, _ = await self._expose(req)
+        return webp
+
+    async def detect_circle_now(self, save: bool = True) -> tuple[Ellipse | None, str]:
+        """Take an uncropped, unmasked frame and fit the image circle to it."""
+        webp = await self.take_uncropped(max_dim=1000)
         e, note = await self.detect_circle_from(webp)
         if e is not None and save:
             self.settings.update(self.spec.name, circle=e)

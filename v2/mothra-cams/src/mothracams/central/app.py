@@ -401,11 +401,14 @@ NO_CACHE = {"Cache-Control": "no-store"}
 
 
 @ui.get("/cameras/{name}/latest.webp", dependencies=protected)
-def latest_webp(name: str):
-    """Newest frame: the live frame while in live mode, else the newest normal frame."""
+def latest_webp(name: str, live: bool = True):
+    """Newest frame: the live frame while in live mode (and ``live`` is true),
+    else the newest normal frame. Fetching a live frame keeps live mode alive;
+    the home-page tiles pass ``live=0`` so they never do."""
     w = W(name)
-    lt = w.latest_live if (w.live and w.latest_live) else w.latest
-    if w.live:
+    use_live = live and w.live is not None and w.latest_live is not None
+    lt = w.latest_live if use_live else w.latest
+    if live and w.live:
         w.touch_live()
     if lt is None:
         raise HTTPException(404, "No frame yet")
@@ -414,6 +417,16 @@ def latest_webp(name: str):
         media_type="image/webp",
         headers={**NO_CACHE, "X-Frame-Time": str(lt.t), "X-Frame-Kind": lt.kind},
     )
+
+
+@ui.post("/cameras/{name}/preview.webp", dependencies=protected)
+async def preview_uncropped(name: str):
+    """Take a full-frame, unmasked frame now (for the image-circle editor)."""
+    try:
+        webp = await W(name).take_uncropped()
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(502, f"{type(e).__name__}: {e}") from e
+    return Response(webp, media_type="image/webp", headers=NO_CACHE)
 
 
 @ui.get("/cameras/{name}/frames", dependencies=protected)
