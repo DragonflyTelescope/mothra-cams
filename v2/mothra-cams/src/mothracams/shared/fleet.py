@@ -25,9 +25,9 @@ MOUNT_CAMERAS: list[str] = [
     "b14m11", "b14m14", "b14m15",
     "b14m23", "b14m24", "b14m25",
     "b14m33", "b14m34", "b14m35",
-    "b15m11", "b15m12",
-    "b15m21", "b15m22", "b15m23",
-    "b15m31", "b15m32", "b15m33",
+    "b15m11", "b15m12","b15m13","b15m14",
+    "b15m21", "b15m22", "b15m23","b15m24",
+    "b15m31", "b15m32", "b15m33","b15m34"
 ]  # fmt: skip
 
 ALLSKY_CAMERAS: list[str] = ["b14allsky", "b15allsky"]
