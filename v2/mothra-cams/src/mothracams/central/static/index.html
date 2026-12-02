@@ -162,8 +162,8 @@
       <template x-for="c in allskys" :key="'t' + c.name">
         <div class="tile" :class="tileClass(c)" @click="go('cam/' + c.name)">
           <div class="thumb">
-            <img x-show="c.latest" :src="thumbSrc(c)" :alt="c.name">
-            <span class="none" x-show="!c.latest">no frame yet</span>
+            <img x-show="c.latest" :src="thumbSrc(c)" :alt="c.name" :style="thumbStyle(c)">
+            <span class="none" x-show="!c.latest && c.state !== 'down'">no frame yet</span>
           </div>
           <div class="down-msg" x-show="c.state === 'down'" x-text="'DOWN · ' + (c.error || '')"></div>
           <div class="tline">
@@ -191,8 +191,8 @@
                 <template x-if="slot.cam">
                   <div class="tile" :class="tileClass(slot.cam)" @click="go('cam/' + slot.cam.name)">
                     <div class="thumb">
-                      <img x-show="slot.cam.latest" :src="thumbSrc(slot.cam)" :alt="slot.cam.name" loading="lazy">
-                      <span class="none" x-show="!slot.cam.latest">no frame yet</span>
+                      <img x-show="slot.cam.latest" :src="thumbSrc(slot.cam)" :alt="slot.cam.name" loading="lazy" :style="thumbStyle(slot.cam)">
+                      <span class="none" x-show="!slot.cam.latest && slot.cam.state !== 'down'">no frame yet</span>
                     </div>
                     <div class="down-msg" x-show="slot.cam.state === 'down'">DOWN</div>
                     <div class="tline">
@@ -523,6 +523,15 @@ function camsApp() {
       const cs = this.data?.cameras || [];
       return { total: cs.length, ok: cs.filter(c => c.state === 'ok' || c.state === 'live').length,
                down: cs.filter(c => c.state === 'down').length, live: cs.filter(c => c.live).length };
+    },
+    // Tiles are 4:3. Frames are already cropped to the image circle's bounding
+    // box once a circle is known, so a round (MC) camera arrives roughly square:
+    // fill the tile's width and trim a little off top and bottom (biased to keep
+    // more sky) instead of letterboxing. Wide frames still fit whole.
+    thumbStyle(c) {
+      const l = c.latest;
+      if (!l || !l.width || !l.height || l.width / l.height >= 4 / 3) return 'object-fit: contain';
+      return 'object-fit: cover; object-position: 50% 35%';
     },
     thumbSrc(c) { return c.latest ? `/api/ui/cameras/${c.name}/latest.webp?live=0&t=${c.latest.t}` : ''; },
     stale(c) {

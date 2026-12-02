@@ -552,8 +552,10 @@ class CameraWorker:
         now = time.time()
         if now - self._circle_try_t < CIRCLE_RETRY_S:
             return
-        # Only worth trying on a reasonably exposed frame.
-        if r.stats.p99 - r.stats.p01 < 4000:
+        # Only worth trying when the frame has some contrast; detect_circle does
+        # its own flatness check on the stretched image, which also works on a
+        # starry night sky against the black vignette.
+        if r.stats.p99 - r.stats.p01 < 1000:
             return
         self._circle_try_t = now
         e, note = await self.detect_circle_from(webp)
