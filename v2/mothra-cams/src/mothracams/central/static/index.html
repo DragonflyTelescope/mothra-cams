@@ -162,7 +162,7 @@
       <template x-for="c in allskys" :key="'t' + c.name">
         <div class="tile" :class="tileClass(c)" @click="go('cam/' + c.name)">
           <div class="thumb">
-            <img x-show="c.latest" :src="thumbSrc(c)" :alt="c.name" :style="thumbStyle(c)">
+            <img x-show="shown['tile:' + c.name]" :src="shown['tile:' + c.name]" :alt="c.name" :style="thumbStyle(c)">
             <span class="none" x-show="!c.latest && c.state !== 'down'">no frame yet</span>
           </div>
           <div class="down-msg" x-show="c.state === 'down'" x-text="'DOWN · ' + (c.error || '')"></div>
@@ -191,7 +191,7 @@
                 <template x-if="slot.cam">
                   <div class="tile" :class="tileClass(slot.cam)" @click="go('cam/' + slot.cam.name)">
                     <div class="thumb">
-                      <img x-show="slot.cam.latest" :src="thumbSrc(slot.cam)" :alt="slot.cam.name" loading="lazy" :style="thumbStyle(slot.cam)">
+                      <img x-show="shown['tile:' + slot.cam.name]" :src="shown['tile:' + slot.cam.name]" :alt="slot.cam.name" :style="thumbStyle(slot.cam)">
                       <span class="none" x-show="!slot.cam.latest && slot.cam.state !== 'down'">no frame yet</span>
                     </div>
                     <div class="down-msg" x-show="slot.cam.state === 'down'">DOWN</div>
@@ -418,6 +418,8 @@ function camsApp() {
     busy: { snap: false },
     circ: { open: false, src: null, loading: false, busy: false, note: '', e: { cx: .5, cy: .5, rx: .45, ry: .45 }, band: 0.35 },
     toast: '', toastErr: false, _toastTimer: null,
+    shown: {},      // key -> image URL that has finished downloading (tiles, main view)
+    _pending: {},   // key -> URL currently downloading
 
     // ---------------- lifecycle ----------------
     async init() {
@@ -469,6 +471,7 @@ function camsApp() {
     async refresh() {
       if (!this.authed) return;
       try { this.data = await this.api('/api/cameras'); } catch (e) { return; }
+      if (this.view === 'home') for (const c of this.data.cameras) if (c.latest) this.preload('tile:' + c.name, this.thumbSrc(c));
       if (this.camName) {
         const c = this.data.cameras.find(x => x.name === this.camName);
         if (c) {
@@ -476,6 +479,7 @@ function camsApp() {
           this.cam = c;
           if (c.mode === 'manual' && !wasManual) { this.manExp = c.manual.exposure_s; this.manGain = c.manual.gain; }
           if (c.live && !wasLive) { this.liveExp = c.live.exposure_s; this.liveGain = c.live.gain; }
+          if (c.latest) this.preload('main', this.latestUrl(c));
         }
       }
     },
@@ -493,6 +497,7 @@ function camsApp() {
     openCam(name) {
       if (this.camName !== name) this.closeCam();
       this.camName = name; this.view = 'cam';
+      delete this.shown.main;
       this.cam = this.data?.cameras.find(x => x.name === name) || null;
       if (this.cam) {
         this.manExp = this.cam.manual.exposure_s; this.manGain = this.cam.manual.gain;
@@ -505,6 +510,7 @@ function camsApp() {
       if (this.source === 'live' && this.cam?.live) this.stopLive(true);
       this.stopLiveLoop(); this.stopPlay();
       this.view = 'home'; this.cam = null; this.camName = null;
+      for (const c of (this.data?.cameras || [])) if (c.latest) this.preload('tile:' + c.name, this.thumbSrc(c));
       this.source = 'latest'; this.frames = []; this.nights = []; this.night = '';
     },
 
@@ -533,7 +539,19 @@ function camsApp() {
       if (!l || !l.width || !l.height || l.width / l.height >= 4 / 3) return 'object-fit: contain';
       return 'object-fit: cover; object-position: 50% 35%';
     },
-    thumbSrc(c) { return c.latest ? `/api/ui/cameras/${c.name}/latest.webp?live=0&t=${c.latest.t}` : ''; },
+    thumbSrc(c) { return c.latest ? `/api/ui/cameras/${c.name}/latest.webp?live=0&size=thumb&t=${c.latest.t}` : ''; },
+    latestUrl(c) { return `/api/ui/cameras/${c.name}/latest.webp?live=0&t=${c.latest.t}`; },
+    // Download an image in the background and only swap it in once complete,
+    // so tiles never show a half-loaded frame. The browser cache then serves
+    // the <img> instantly.
+    preload(key, url) {
+      if (!url || this.shown[key] === url || this._pending[key] === url) return;
+      this._pending[key] = url;
+      const im = new Image();
+      im.onload = () => { if (this._pending[key] === url) { this.shown[key] = url; delete this._pending[key]; } };
+      im.onerror = () => { if (this._pending[key] === url) delete this._pending[key]; };
+      im.src = url;
+    },
     stale(c) {
       if (!c.latest || c.state === 'paused' || c.live) return false;
       const lim = Math.max(300, 3 * (c.interval_s || 0) + 120);
@@ -557,7 +575,8 @@ function camsApp() {
       if (!this.cam) return null;
       if (this.source === 'live') return this.liveSrc;
       if (this.source === 'history') return this.curFrame ? `/api/ui/frames/${this.curFrame.id}.webp` : null;
-      return this.cam.latest ? `/api/ui/cameras/${this.cam.name}/latest.webp?live=0&t=${this.cam.latest.t}` : null;
+      if (!this.cam.latest) return null;
+      return this.shown.main || this.latestUrl(this.cam);
     },
     get mainEmpty() {
       if (this.source === 'live') return 'waiting for the first live frame…';

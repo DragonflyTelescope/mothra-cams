@@ -401,10 +401,11 @@ NO_CACHE = {"Cache-Control": "no-store"}
 
 
 @ui.get("/cameras/{name}/latest.webp", dependencies=protected)
-def latest_webp(name: str, live: bool = True):
+def latest_webp(name: str, live: bool = True, size: Literal["full", "thumb"] = "full"):
     """Newest frame: the live frame while in live mode (and ``live`` is true),
     else the newest normal frame. Fetching a live frame keeps live mode alive;
-    the home-page tiles pass ``live=0`` so they never do."""
+    the home-page tiles pass ``live=0`` so they never do. ``size=thumb`` returns
+    the small tile version of the normal frame."""
     w = W(name)
     use_live = live and w.live is not None and w.latest_live is not None
     lt = w.latest_live if use_live else w.latest
@@ -412,10 +413,14 @@ def latest_webp(name: str, live: bool = True):
         w.touch_live()
     if lt is None:
         raise HTTPException(404, "No frame yet")
+    data = lt.thumb if (size == "thumb" and lt.thumb) else lt.webp
+    # Normal frames are requested with ?t=<frame time>, so a URL maps to one
+    # frame: let the browser cache those. Live frames must never be cached.
+    cache = NO_CACHE if use_live else {"Cache-Control": "private, max-age=600"}
     return Response(
-        lt.webp,
+        data,
         media_type="image/webp",
-        headers={**NO_CACHE, "X-Frame-Time": str(lt.t), "X-Frame-Kind": lt.kind},
+        headers={**cache, "X-Frame-Time": str(lt.t), "X-Frame-Kind": lt.kind},
     )
 
 

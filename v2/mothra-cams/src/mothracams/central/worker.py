@@ -71,6 +71,22 @@ class Latest:
     reason: str | None = None
     frame_id: int | None = None
     sky_frac: float | None = None
+    thumb: bytes | None = None  # small webp for the home-page tiles
+
+
+THUMB_MAX_W = 560  # ~2x a tile's on-screen width, so it stays sharp on HiDPI
+
+
+def make_thumb(webp: bytes, max_w: int = THUMB_MAX_W) -> bytes:
+    im = Image.open(io.BytesIO(webp))
+    if im.width > max_w:
+        im = im.resize(
+            (max_w, max(1, round(im.height * max_w / im.width))),
+            Image.Resampling.LANCZOS,
+        )
+    buf = io.BytesIO()
+    im.save(buf, format="WEBP", quality=60, method=4)
+    return buf.getvalue()
 
 
 def circle_crop(c: Ellipse, pad: float = 0.01) -> Box:
@@ -511,8 +527,14 @@ class CameraWorker:
             if phase.archive == "on_change":
                 self._ref_grid, self._ref_product = r.stats.grid, product
 
+        try:
+            thumb = await asyncio.to_thread(make_thumb, webp)
+        except Exception as e:  # noqa: BLE001
+            log.warning("%s: thumbnail failed: %s", self.spec.name, e)
+            thumb = None
         self.latest = Latest(
             webp=webp,
+            thumb=thumb,
             t=r.t_start,
             exposure_s=r.exposure_s,
             gain=r.gain,
