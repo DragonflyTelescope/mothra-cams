@@ -18,6 +18,7 @@ import asyncio
 import base64
 import io
 import logging
+import math
 import time
 from dataclasses import dataclass, field
 
@@ -77,6 +78,22 @@ class Latest:
 THUMB_MAX_W = 560  # ~2x a tile's on-screen width, so it stays sharp on HiDPI
 
 
+def shrink_webp(webp: bytes, max_dim: int, quality: int = 60) -> tuple[bytes, int, int]:
+    """Downscale a webp so its long side is <= max_dim; returns (bytes, w, h).
+    Returns the input untouched if it is already small enough."""
+    im = Image.open(io.BytesIO(webp))
+    w, h = im.size
+    if max(w, h) <= max_dim:
+        return webp, w, h
+    k = max_dim / max(w, h)
+    im = im.resize(
+        (max(1, round(w * k)), max(1, round(h * k))), Image.Resampling.LANCZOS
+    )
+    buf = io.BytesIO()
+    im.save(buf, format="WEBP", quality=quality, method=4)
+    return buf.getvalue(), im.width, im.height
+
+
 def make_thumb(webp: bytes, max_w: int = THUMB_MAX_W) -> bytes:
     im = Image.open(io.BytesIO(webp))
     if im.width > max_w:
@@ -87,6 +104,19 @@ def make_thumb(webp: bytes, max_w: int = THUMB_MAX_W) -> bytes:
     buf = io.BytesIO()
     im.save(buf, format="WEBP", quality=60, method=4)
     return buf.getvalue()
+
+
+def altaz_sep_deg(a: dict, b: dict) -> float | None:
+    """Angular separation between two mount alt/az readings, degrees."""
+    try:
+        alt1, az1 = math.radians(a["mount_alt"]), math.radians(a["mount_az"])
+        alt2, az2 = math.radians(b["mount_alt"]), math.radians(b["mount_az"])
+    except (KeyError, TypeError):
+        return None
+    c = math.sin(alt1) * math.sin(alt2) + math.cos(alt1) * math.cos(alt2) * math.cos(
+        az1 - az2
+    )
+    return math.degrees(math.acos(max(-1.0, min(1.0, c))))
 
 
 def circle_crop(c: Ellipse, pad: float = 0.01) -> Box:
@@ -137,6 +167,8 @@ class CameraWorker:
         self._ref_grid: list[list[int]] | None = None
         self._ref_product: float | None = None
         self._last_archived_t = 0.0
+        self._last_archived_phase: str | None = None
+        self._last_archived_mount: dict | None = None
         self.last_change_t: float | None = None
 
         self._last_capture_start = 0.0
@@ -477,8 +509,8 @@ class CameraWorker:
         reason: str | None
         if snap:
             reason = "snap"
-        elif phase.archive == "all":
-            reason = "all"
+        elif phase.archive == "timed":
+            reason = self._timed_reason(phase.name, t_recv)
         elif self._ref_grid is None:
             reason = "first"
         else:
@@ -503,6 +535,17 @@ class CameraWorker:
 
         frame_id = None
         if reason is not None:
+            save_bytes, save_w, save_h = webp, r.out_shape[1], r.out_shape[0]
+            if not snap:  # snaps are deliberate: keep them full size
+                try:
+                    save_bytes, save_w, save_h = await asyncio.to_thread(
+                        shrink_webp,
+                        webp,
+                        self.cfg.archive_max_dim,
+                        self.cfg.archive_quality,
+                    )
+                except Exception as e:  # noqa: BLE001
+                    log.warning("%s: archive downscale failed: %s", self.spec.name, e)
             rec = FrameRecord(
                 camera=self.spec.name,
                 t_capture=r.t_start,
@@ -512,18 +555,20 @@ class CameraWorker:
                 mode="snap" if snap else s.mode,
                 phase=phase.name,
                 reason=reason,
-                width=r.out_shape[1],
-                height=r.out_shape[0],
+                width=save_w,
+                height=save_h,
                 sky_frac=m.sky_frac,
                 change_frac=change_frac,
                 sensor_temp_c=r.sensor_temp_c,
                 clock_skew_s=round(t_recv - r.t_end, 3),
             )
             try:
-                frame_id = await asyncio.to_thread(self.store.save, rec, webp)
+                frame_id = await asyncio.to_thread(self.store.save, rec, save_bytes)
             except Exception as e:  # noqa: BLE001
                 log.error("%s: failed to save frame: %s", self.spec.name, e)
             self._last_archived_t = t_recv
+            self._last_archived_phase = phase.name
+            self._last_archived_mount = self.ctx.mount(self.spec.name)
             if phase.archive == "on_change":
                 self._ref_grid, self._ref_product = r.stats.grid, product
 
@@ -554,6 +599,21 @@ class CameraWorker:
 
         if s.circle is None:
             await self._maybe_detect_circle(webp, r)
+
+    def _timed_reason(self, phase_name: str, now: float) -> str | None:
+        """Roof-open archiving: sample every archive_every_s, but always keep
+        the first frame of a new phase and frames where the mount has moved."""
+        if self._last_archived_phase != phase_name:
+            return "phase"
+        if now - self._last_archived_t >= self.cfg.archive_every_s:
+            return "interval"
+        if self.spec.kind == "mount":
+            cur = self.ctx.mount(self.spec.name)
+            if cur and self._last_archived_mount:
+                sep = altaz_sep_deg(cur, self._last_archived_mount)
+                if sep is not None and sep > self.cfg.mount_move_deg:
+                    return "mount_moved"
+        return None
 
     # ------------------------------------------------------------------
     # Helpers

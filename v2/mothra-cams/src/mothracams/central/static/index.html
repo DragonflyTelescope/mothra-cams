@@ -261,7 +261,7 @@
             <button class="small" @click="keepNight(false)" :disabled="!night">unkeep night</button>
           </div>
           <input type="range" min="0" :max="Math.max(0, frames.length - 1)" x-model.number="idx" @input="showFrame()" :disabled="!frames.length">
-          <div class="note">Frames older than <span x-text="summary?.retention_days ?? 7"></span> days are deleted unless kept. Roof-closed frames are only saved when the scene changes (plus one every 15 min).</div>
+          <div class="note">Frames older than <span x-text="summary?.retention_days ?? 7"></span> days are deleted unless kept. Roof open: one frame a minute is saved, plus any frame where the mount has moved. Roof closed: only when the scene changes (plus one every 15 min). Use Live to watch in real time.</div>
         </div>
       </div>
 
@@ -591,7 +591,7 @@ function camsApp() {
         return `${this.santiago(f.t_capture)} · ${this.fmtExp(f.exposure_s)} · gain ${f.gain} · ${f.phase} · ${f.reason}`;
       }
       const l = this.cam.latest; if (!l) return '';
-      return `${this.santiago(l.t)} · ${this.fmtExp(l.exposure_s)} · gain ${l.gain} · ${l.archived ? 'saved (' + l.reason + ')' : 'not saved (unchanged)'}`;
+      return `${this.santiago(l.t)} · ${this.fmtExp(l.exposure_s)} · gain ${l.gain} · ${l.archived ? 'saved (' + l.reason + ')' : 'not saved'}`;
     },
     async setSource(s) {
       if (s === this.source && s !== 'live') return;

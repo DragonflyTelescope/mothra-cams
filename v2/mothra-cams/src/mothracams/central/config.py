@@ -34,6 +34,15 @@ class CentralConfig:
     mount_poll_s: float = float(_env("MOTHRACAMS_MOUNT_POLL_S", "10"))
 
     retention_days: float = float(_env("MOTHRACAMS_RETENTION_DAYS", "7"))
+    # Archive sampling (roof open): at most one saved frame per camera this
+    # often, plus any frame where the mount moved by more than mount_move_deg
+    # since the last saved one (catches slews). Live view covers real time.
+    archive_every_s: float = float(_env("MOTHRACAMS_ARCHIVE_EVERY_S", "60"))
+    mount_move_deg: float = float(_env("MOTHRACAMS_MOUNT_MOVE_DEG", "1.0"))
+    # Saved frames are downscaled to this long side (the live/latest view keeps
+    # the Pi's full 2000 px). 1600 px is ~1/3 the bytes of 2000 on noisy night frames.
+    archive_max_dim: int = int(_env("MOTHRACAMS_ARCHIVE_MAX_DIM", "1600"))
+    archive_quality: int = int(_env("MOTHRACAMS_ARCHIVE_QUALITY", "60"))
     # Comma-separated subset of cameras to run (default: whole fleet). Handy for
     # testing against one or two Pis.
     only_cameras: list[str] = field(

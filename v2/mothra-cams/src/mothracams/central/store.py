@@ -39,7 +39,7 @@ CREATE TABLE IF NOT EXISTS frames (
     gain          INTEGER NOT NULL,
     mode          TEXT    NOT NULL,   -- auto | manual | snap
     phase         TEXT    NOT NULL,
-    reason        TEXT    NOT NULL,   -- all | changed | heartbeat | snap | first
+    reason        TEXT    NOT NULL,   -- interval | mount_moved | phase | changed | heartbeat | first | snap
     sky_frac      REAL,
     change_frac   REAL,
     sensor_temp_c REAL,

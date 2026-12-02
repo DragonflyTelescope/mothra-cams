@@ -4,7 +4,9 @@ A camera's *phase* combines the sun altitude band with the roof state of its
 building. The phase decides:
 
 * how often to take a frame (``interval_s``; 0 = back-to-back),
-* whether every frame is archived or only frames that changed,
+* how frames are archived: "timed" (one every archive_every_s, plus any frame
+  where the mount has moved) or "on_change" (only when the scene changes,
+  plus a heartbeat),
 * the starting exposure/gain (``prior``) when auto-exposure has nothing better,
 * the envelope auto-exposure must stay inside.
 
@@ -35,7 +37,7 @@ def sun_band(alt_deg: float) -> SunBand:
 class PhaseSpec:
     name: str
     interval_s: float
-    archive: Literal["all", "on_change"]
+    archive: Literal["timed", "on_change"]
     prior_exposure_s: float
     prior_gain: int
     exp_min_s: float
@@ -46,12 +48,13 @@ class PhaseSpec:
     sky_target: float
 
 
-# Open roof (or roof state unknown: treated as open, archive everything).
+# Open roof (or roof state unknown: treated as open). Capture cadence here is for
+# the live tile; archiving is sampled separately (see CentralConfig.archive_every_s).
 _OPEN = {
-    "day": PhaseSpec("day_open", 60, "all", 0.000658, 100, 32e-6, 1.0, 0, 300, 0.30),
-    "twilight": PhaseSpec("twilight_open", 90, "all", 0.05, 200, 32e-6, 10.0, 0, 420, 0.30),
-    "dark_twilight": PhaseSpec("dark_twilight_open", 30, "all", 5.0, 300, 1e-3, 10.0, 200, 420, 0.30),
-    "night": PhaseSpec("night_open", 0, "all", 10.0, 420, 1e-3, 10.0, 300, 420, 0.30),
+    "day": PhaseSpec("day_open", 60, "timed", 0.000658, 100, 32e-6, 1.0, 0, 300, 0.30),
+    "twilight": PhaseSpec("twilight_open", 90, "timed", 0.05, 200, 32e-6, 10.0, 0, 420, 0.30),
+    "dark_twilight": PhaseSpec("dark_twilight_open", 30, "timed", 5.0, 300, 1e-3, 10.0, 200, 420, 0.30),
+    "night": PhaseSpec("night_open", 0, "timed", 10.0, 420, 1e-3, 10.0, 300, 420, 0.30),
 }  # fmt: skip
 
 # Closed roof: steady cadence, archive only on change (heartbeat in worker).
